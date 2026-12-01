@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
-  <title>CENTI Catalogue INTERNAL</title>
+  <title>CENTI Catalogue Internal</title>
 </head>
 <body>
  <header class="topbar">
@@ -424,9 +424,16 @@
     </div>
 
        <div class="date-bar">
+      <button id="datePrev" type="button" aria-label="Previous day">‹</button>
       <button id="dateToday" type="button">Today</button>
       <input id="dateFilter" type="date" aria-label="Filter by date">
+      <button id="dateNext" type="button" aria-label="Next day">›</button>
       <button id="dateAll" type="button">All</button>
+    </div>
+
+    <div class="order-search">
+      <input id="orderSearch" type="search" autocomplete="off"
+             placeholder="Search order no, name, SKU, product…">
     </div>
 
     <div id="savedOrdersList" class="cart-items"></div>

@@ -1023,12 +1023,21 @@ fetchAndDisplayProductStock(sku);
   $('quantityOverlay').classList.remove('hidden');
   $('quantityPanel').classList.remove('hidden');
      $('quantityGallery').scrollLeft = 0;
+  
+  // PC: jump straight into the quantity box so typed digits go in
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    setTimeout(() => {
+      const q = $('productQuantity');
+      q.focus();
+      q.select();
+    }, 60);
+  }
 }
-
 function closeQuantitySelector() {
   $('quantityOverlay').classList.add('hidden');
   $('quantityPanel').classList.add('hidden');
   selectedProduct = null;
+  setTimeout(() => focusSearch(), 60);
 }
 
 function updateQuantitySubtotal() {
@@ -1309,7 +1318,44 @@ function updateCartStockDisplay(sku, message) {
     ? '⚠ Stok mungkin tidak cukup'
     : '⚠ Stock may be insufficient';
 }
+/* ---------- add-to-cart animation: a "+qty" chip flies to the cart button ---------- */
+function flyToCart(quantity) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
+  const from = $('confirmAddToCart')?.getBoundingClientRect();
+  let target = $('cartTop');
+  let to = target?.getBoundingClientRect();
+  if (!to || !to.width) { target = $('navCart'); to = target?.getBoundingClientRect(); }
+  if (!from || !from.width || !to || !to.width) return;
+
+  const dot = document.createElement('div');
+  dot.textContent = '+' + quantity;
+  dot.style.cssText =
+    'position:fixed;z-index:9999;left:0;top:0;min-width:34px;height:34px;' +
+    'padding:0 9px;box-sizing:border-box;border-radius:17px;background:#8f0010;' +
+    'color:#fff;font:700 14px Arial,sans-serif;display:flex;align-items:center;' +
+    'justify-content:center;pointer-events:none;' +
+    'box-shadow:0 4px 14px rgba(143,0,16,.35)';
+  document.body.appendChild(dot);
+
+  const sx = from.left + from.width / 2 - 17;
+  const sy = from.top + from.height / 2 - 17;
+  const ex = to.left + to.width / 2 - 17;
+  const ey = to.top + to.height / 2 - 17;
+
+  dot.animate([
+    { transform: `translate(${sx}px,${sy}px) scale(1)`, opacity: 1 },
+    { transform: `translate(${(sx + ex) / 2}px,${Math.min(sy, ey) - 70}px) scale(1.15)`,
+      opacity: 1, offset: 0.5 },
+    { transform: `translate(${ex}px,${ey}px) scale(.45)`, opacity: 0.25 }
+  ], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => {
+    dot.remove();
+    target.animate(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }],
+      { duration: 260, easing: 'ease-out' }
+    );
+  };
+}
 function confirmAddToCart() {
   if (!selectedProduct) return;
 
@@ -1319,7 +1365,7 @@ function confirmAddToCart() {
   );
 
   const sku = selectedProduct.sku;
-
+  flyToCart(quantity);
   addToCart(sku, quantity);
   closeQuantitySelector();
 
@@ -2338,6 +2384,7 @@ function closeSavedOrders() {
   $('savedOrdersOverlay').classList.add('hidden');
   $('savedOrdersPanel').classList.remove('open');
   $('savedOrdersPanel').setAttribute('aria-hidden', 'true');
+   setTimeout(() => focusSearch(), 60);
 }
 
 /* =========================================================
@@ -2616,6 +2663,7 @@ function closeCart() {
   $('cartPanel').classList.remove('open');
   $('cartPanel').setAttribute('aria-hidden', 'true');
    releasePanelBackGuard();
+    setTimeout(() => focusSearch(), 60);
 }
 
 function openSettings() {
@@ -2805,7 +2853,14 @@ function bindEvents() {
   };
 
   $('productQuantity').addEventListener('input', updateQuantitySubtotal);
-
+  $('productQuantity').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      confirmAddToCart();
+    } else if (event.key === 'Escape') {
+      closeQuantitySelector();
+    }
+  });
   $('productQuantity').addEventListener('focus', event => {
     event.target.value = '';
     updateQuantitySubtotal();
@@ -3194,6 +3249,54 @@ function dayStartCheck() {
     showToast(id ? 'Keranjang baru siap' : 'New cart ready');
   };
 }
+/* =========================================================
+   PC EXTRAS: search always focused
+   (both do nothing on phones / touch screens)
+   ========================================================= */
+function isPcPointer() {
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+// True when the catalogue itself is what the user is looking at
+function catalogIdle() {
+  const open = id => $(id)?.classList.contains('open');
+  const docked = window.innerWidth >= 1000;          // cart is docked on wide screens
+
+  if (!docked && open('cartPanel')) return false;
+  if (open('savedOrdersPanel') || open('viewOrderPanel') ||
+      open('importOrderPanel') || open('inboxPanel')) return false;
+  if (!$('quantityPanel')?.classList.contains('hidden')) return false;
+  if (!$('settingsPanel')?.classList.contains('hidden')) return false;
+  if (document.querySelector('.salesman-recipient-overlay, #notaPopupOverlay')) return false;
+
+  const identity = $('requesterIdentityOverlay');
+  if (identity && identity.style.display === 'flex') return false;
+  return true;
+}
+
+function focusSearch(selectText = true) {
+  if (!isPcPointer() || !catalogIdle()) return;
+  const input = $('searchInput');
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  if (selectText) input.select();
+}
+
+function initSearchFocus() {
+  setTimeout(() => focusSearch(false), 400);
+  window.addEventListener('focus', () => setTimeout(() => focusSearch(false), 50));
+
+  // Type anywhere on the catalogue and the letters go to the search box
+  document.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.length !== 1) return;
+    const el = document.activeElement;
+    if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+    if (!isPcPointer() || !catalogIdle()) return;
+    $('searchInput')?.focus({ preventScroll: true });
+  });
+}
+
 
 function initDayStart() {
   setTimeout(dayStartCheck, 1500);
@@ -3206,6 +3309,7 @@ function initializeApp() {
   bindEvents();
     initSwipe();
   initDayStart();
+    initSearchFocus();
   applyLanguage();
   ensureRequesterIdentity();
 
@@ -4010,25 +4114,53 @@ initializeApp();
   const cartBtn = $('printNotaCart');
   if (cartBtn) cartBtn.addEventListener('click', printCartNota);
 })();
+
 (function initQuantityGallery() {
   const gallery = $('quantityGallery');
   if (!gallery) return;
 
   const dots = [...document.querySelectorAll('.q-dot')];
+  const wrap = gallery.parentElement;
+
+  // ‹ › buttons so the description is obviously reachable (phone and PC)
+  const next = document.createElement('button');
+  next.type = 'button';
+  next.className = 'q-arrow q-arrow-next';
+  next.setAttribute('aria-label', 'Description');
+  next.title = 'Description';
+  next.innerHTML = '<span class="q-arrow-icon">›</span><span class="q-arrow-label"></span>';
+
+  const prev = document.createElement('button');
+  prev.type = 'button';
+  prev.className = 'q-arrow q-arrow-prev';
+  prev.setAttribute('aria-label', 'Photo');
+  prev.title = 'Photo';
+  prev.innerHTML = '<span class="q-arrow-icon">‹</span><span class="q-arrow-label"></span>';
+
+  wrap.append(prev, next);
+
+  const go = index => gallery.scrollTo({
+    left: index * gallery.clientWidth,
+    behavior: 'smooth'
+  });
+
+  next.addEventListener('click', () => go(1));
+  prev.addEventListener('click', () => go(0));
 
   const sync = () => {
     const i = Math.round(gallery.scrollLeft / Math.max(1, gallery.clientWidth));
     dots.forEach((dot, n) => dot.classList.toggle('active', n === i));
+    const id = typeof currentLanguage !== 'undefined' && currentLanguage === 'id';
+    next.querySelector('.q-arrow-label').textContent = id ? 'Deskripsi' : 'Description';
+    prev.querySelector('.q-arrow-label').textContent = id ? 'Foto' : 'Photo';
+    next.hidden = i >= 1;
+    prev.hidden = i < 1;
   };
 
   gallery.addEventListener('scroll', sync, { passive: true });
+  sync();
 
-  dots.forEach(dot => dot.addEventListener('click', () => {
-    gallery.scrollTo({
-      left: Number(dot.dataset.slide) * gallery.clientWidth,
-      behavior: 'smooth'
-    });
-  }));
+  dots.forEach(dot => dot.addEventListener('click', () => go(Number(dot.dataset.slide))));
 })();
 
 (function initCartTab() {

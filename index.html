@@ -190,8 +190,18 @@
       <label for="shippingInput" id="shippingLabel">Ongkir</label>
       <div class="shipping-field">
         <span>Rp</span>
-        <input id="shippingInput" type="text" inputmode="numeric"
-               autocomplete="off" placeholder="0">
+      
+<input
+  id="shippingInput"
+  name="shipping_cost"
+  type="text"
+  inputmode="numeric"
+  autocomplete="transaction-amount"
+  autocapitalize="off"
+  spellcheck="false"
+  placeholder="0"
+>
+
       </div>
       <button type="button" data-ship="10000">10k</button>
       <button type="button" data-ship="15000">15k</button>
